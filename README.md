@@ -1,6 +1,18 @@
 # Selamat Ulang Tahun, Nisrina! 🎂
 
-Web interaktif kartu ucapan ulang tahun dengan animasi tiup lilin, pesan doa, efek konfeti, dan musik lembut (*music box*) berbasis URL Audio Blob.
+Web interaktif kartu ucapan ulang tahun dengan animasi tiup lilin, pesan doa, efek konfeti, dan musik lembut (*music box*).
+
+## Musik
+
+File musik ada di `public/music/romansa-masa-depan.mp3` dan diakses lewat URL `/music/romansa-masa-depan.mp3` (Vite otomatis menyalin folder `public/` ke `dist/` saat build). File ini tidak pernah kedaluwarsa dan tidak butuh layanan eksternal.
+
+Kalau mau memakai link eksternal (misalnya Vercel Blob **public**), ganti konstanta `MUSIC_URL` di bagian script `index.html`:
+
+```js
+const MUSIC_URL = "https://<nama-store>.public.blob.vercel-storage.com/music/romansa-masa-depan.mp3";
+```
+
+Jika `MUSIC_URL` gagal dimuat, script otomatis kembali memakai file lokal sebagai cadangan.
 
 ## Cara Menggunakan
 

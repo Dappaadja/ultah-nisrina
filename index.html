@@ -192,8 +192,8 @@
             <span class="hidden sm:inline">Konfeti</span>
         </button>
 
-        <!-- Elemen <audio> yang bersumber dari URL Blob -->
-        <audio id="birthday-audio" src="https://oukms71b7ahopvpy.private.blob.vercel-storage.com/music/romansa-masa-depan?vercel-blob-delegation=eyJzdG9yZUlkIjoic3RvcmVfT3VrTVM3MUI3QUhPUFZweSIsIm93bmVySWQiOiJ0ZWFtX0w5R0NmN2theE5YWWcwZDBHQUk3YUY2NiIsInBhdGhuYW1lIjoiKiIsIm9wZXJhdGlvbnMiOlsiZ2V0IiwiaGVhZCJdLCJ2YWxpZFVudGlsIjoxNzk3ODAzNzc0NTIxLCJpYXQiOjE3OTc3NjA1NzQ5NjR9.OqlQCjm5JdEskjSpnx-mT28r0WbHb_ku3rPGfPiUzus&vercel-blob-signature=ZtyyOWkNHvTdvKl_CoPDuFOD3Lfs7ronsBKDt-I0g7Y" preload="auto" loop></audio>
+        <!-- Elemen <audio>: sumber sebenarnya diatur lewat JS (konstanta MUSIC_URL di bagian script) -->
+        <audio id="birthday-audio" src="/music/romansa-masa-depan.mp3" preload="auto" loop playsinline></audio>
 
         <!-- Tombol Musik -->
         <button id="music-btn" title="Putar / Hentikan Musik" class="flex items-center gap-2 px-4 py-2.5 rounded-full paper-card text-espresso-900 text-xs font-medium tracking-wide hover:border-rose-dusty hover:text-rose-deep transition-all active:scale-95 shadow-md">
@@ -516,82 +516,63 @@
         }
 
         /* =========================================================
-         * 2. MUSIK LEMBUT (<audio> yang mereturn dari URL Blob)
+         * 2. PENGATURAN & KONTROL MUSIK (URL BLOB / MP3)
          * ========================================================= */
+        /**
+         * =============== GANTI URL MUSIK DI SINI ===============
+         *
+         * Opsi A - Blob PUBLIC (permanen, tidak kedaluwarsa):
+         *   const MUSIC_URL = "https://<nama-store>.public.blob.vercel-storage.com/music/romansa-masa-depan.mp3";
+         *
+         * Opsi B - File lokal di folder public/ (default, selalu tersedia):
+         *   const MUSIC_URL = "/music/romansa-masa-depan.mp3";
+         *
+         * Jika MUSIC_URL gagal dimuat, script otomatis mencoba file lokal
+         * (MUSIC_URL_LOCAL) sebagai cadangan.
+         */
+        const MUSIC_URL_LOCAL = "https://coukl7jualbfc5hv.public.blob.vercel-storage.com/music/romansa-masa-depan";
+        const MUSIC_URL = MUSIC_URL_LOCAL;
+
+        // Daftar sumber musik yang dicoba berurutan (tanpa duplikat)
+        const MUSIC_SOURCES = [MUSIC_URL, MUSIC_URL_LOCAL].filter(
+            (url, i, arr) => url && arr.indexOf(url) === i
+        );
+
         let musicAudioElement = null;
-        let musicBlobUrl = null;
+        let musicSourceIndex = -1;
 
-        // Fungsi membuat file WAV nada kotak musik ulang tahun dalam format Blob
-        function createBirthdayMusicBlob() {
-            const sampleRate = 22050;
-            const melody = [
-                [261.63, 0.36], [261.63, 0.22], [293.66, 0.56], [261.63, 0.56], [349.23, 0.56], [329.63, 1.0],
-                [261.63, 0.36], [261.63, 0.22], [293.66, 0.56], [261.63, 0.56], [392.00, 0.56], [349.23, 1.0],
-                [261.63, 0.36], [261.63, 0.22], [523.25, 0.56], [440.00, 0.56], [349.23, 0.56], [329.63, 0.56], [293.66, 0.9],
-                [466.16, 0.36], [466.16, 0.22], [440.00, 0.56], [349.23, 0.56], [392.00, 0.56], [349.23, 1.2]
-            ];
-
-            let totalDuration = 0.3;
-            melody.forEach(([, dur]) => { totalDuration += dur + 0.08; });
-            totalDuration += 1.2;
-
-            const totalSamples = Math.floor(sampleRate * totalDuration);
-            const floatSamples = new Float32Array(totalSamples);
-
-            let currentTime = 0.25;
-            melody.forEach(([freq, dur]) => {
-                const startSample = Math.floor(currentTime * sampleRate);
-                const noteSamples = Math.floor((dur + 0.45) * sampleRate);
-                for (let i = 0; i < noteSamples; i++) {
-                    const idx = startSample + i;
-                    if (idx >= totalSamples) break;
-                    const t = i / sampleRate;
-                    const attack = Math.min(1, t / 0.015);
-                    const decay = Math.exp(-3.4 * (t / dur));
-                    const env = attack * decay * 0.28;
-                    const wave = Math.sin(2 * Math.PI * freq * t) +
-                                 0.25 * Math.sin(4 * Math.PI * freq * t) +
-                                 0.08 * Math.sin(6 * Math.PI * freq * t);
-                    floatSamples[idx] += wave * env;
-                }
-                currentTime += dur + 0.08;
-            });
-
-            const pcmData = new Int16Array(totalSamples);
-            for (let i = 0; i < totalSamples; i++) {
-                const s = Math.max(-1, Math.min(1, floatSamples[i]));
-                pcmData[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
-            }
-
-            const wavBuffer = new ArrayBuffer(44 + pcmData.byteLength);
-            const view = new DataView(wavBuffer);
-
-            function writeString(offset, str) {
-                for (let j = 0; j < str.length; j++) {
-                    view.setUint8(offset + j, str.charCodeAt(j));
-                }
-            }
-
-            writeString(0, 'RIFF');
-            view.setUint32(4, 36 + pcmData.byteLength, true);
-            writeString(8, 'WAVE');
-            writeString(12, 'fmt ');
-            view.setUint32(16, 16, true);
-            view.setUint16(20, 1, true); // PCM
-            view.setUint16(22, 1, true); // 1 channel mono
-            view.setUint32(24, sampleRate, true);
-            view.setUint32(28, sampleRate * 2, true); // byte rate (sampleRate * 1 * 2)
-            view.setUint16(32, 2, true); // block align
-            view.setUint16(34, 16, true); // 16 bits
-            writeString(36, 'data');
-            view.setUint32(40, pcmData.byteLength, true);
-
-            new Int16Array(wavBuffer, 44).set(pcmData);
-            return new Blob([wavBuffer], { type: 'audio/wav' });
+        /**
+         * Memuat sumber musik ke-index dari daftar MUSIC_SOURCES
+         * @param {HTMLAudioElement} audio
+         * @param {number} index
+         */
+        function loadMusicSource(audio, index) {
+            musicSourceIndex = index;
+            audio.src = MUSIC_SOURCES[index];
+            audio.load();
         }
 
         /**
-         * Mengembalikan elemen <audio> yang bersumber dari URL Blob
+         * Jika sebuah sumber gagal dimuat (mis. URL Blob kedaluwarsa / salah tulis),
+         * pindah otomatis ke sumber berikutnya di MUSIC_SOURCES.
+         */
+        function handleMusicError() {
+            const audio = musicAudioElement;
+            if (!audio) return;
+
+            const nextIndex = musicSourceIndex + 1;
+            if (nextIndex < MUSIC_SOURCES.length) {
+                console.warn('Gagal memuat musik dari ' + MUSIC_SOURCES[musicSourceIndex] + ', mencoba sumber cadangan...');
+                loadMusicSource(audio, nextIndex);
+                playMusic();
+            } else {
+                console.warn('Semua sumber musik gagal dimuat. Periksa MUSIC_URL atau file di folder public/music/.');
+                updateMusicUI(false);
+            }
+        }
+
+        /**
+         * Mengembalikan elemen <audio> dan memastikan sumber musik telah terpasang
          * @returns {HTMLAudioElement}
          */
         function getAudioMusic() {
@@ -602,14 +583,14 @@
                     musicAudioElement.id = 'birthday-audio';
                     document.body.appendChild(musicAudioElement);
                 }
+
+                musicAudioElement.addEventListener('error', handleMusicError);
+                loadMusicSource(musicAudioElement, 0);
             }
-            if (!musicBlobUrl) {
-                const blob = createBirthdayMusicBlob();
-                musicBlobUrl = URL.createObjectURL(blob);
-                musicAudioElement.src = musicBlobUrl;
-                musicAudioElement.loop = true;
-                musicAudioElement.preload = 'auto';
-            }
+
+            musicAudioElement.loop = true;
+            musicAudioElement.preload = 'auto';
+            musicAudioElement.volume = 0.8;
             return musicAudioElement;
         }
 
@@ -631,17 +612,40 @@
             }
         }
 
+        /**
+         * Memutar musik latar
+         */
+        function playMusic() {
+            const audio = getAudioMusic();
+            const playPromise = audio.play();
+            if (playPromise !== undefined) {
+                playPromise.then(() => {
+                    updateMusicUI(true);
+                }).catch(err => {
+                    console.warn('Autoplay terhalang oleh browser, silakan klik tombol Putar Musik:', err);
+                    updateMusicUI(false);
+                });
+            }
+        }
+
+        /**
+         * Menghentikan musik latar
+         */
+        function pauseMusic() {
+            const audio = getAudioMusic();
+            audio.pause();
+            updateMusicUI(false);
+        }
+
+        /**
+         * Mengalihkan status putar / jeda musik
+         */
         function toggleMusic() {
             const audio = getAudioMusic();
             if (audio.paused) {
-                audio.play().then(() => {
-                    updateMusicUI(true);
-                }).catch(err => {
-                    console.log('Playback audio memerlukan interaksi pengguna:', err);
-                });
+                playMusic();
             } else {
-                audio.pause();
-                updateMusicUI(false);
+                pauseMusic();
             }
         }
 
@@ -654,9 +658,13 @@
             const mainContent = document.getElementById('main-content');
             const floatingControls = document.getElementById('floating-controls');
 
-            // (1) Buka Halaman Ucapan
+            // (1) Buka Halaman Ucapan & Putar Musik Otomatis
             openBtn.addEventListener('click', () => {
                 launchConfetti(85);
+
+                // Mulai putar musik secara otomatis saat ucapan dibuka (didukung browser karena interaksi klik)
+                playMusic();
+
                 openingCover.classList.add('opacity-0', 'scale-105', 'pointer-events-none');
                 mainContent.classList.remove('hidden');
 
@@ -740,6 +748,9 @@
             const audio = getAudioMusic();
             audio.addEventListener('play', () => updateMusicUI(true));
             audio.addEventListener('pause', () => updateMusicUI(false));
+            audio.addEventListener('error', () => {
+                console.error('Musik gagal dimuat. Pastikan src <audio id="birthday-audio"> adalah URL Blob yang valid.', audio.error);
+            });
 
             document.getElementById('music-btn').addEventListener('click', toggleMusic);
             document.getElementById('confetti-btn').addEventListener('click', () => launchConfetti(70));
